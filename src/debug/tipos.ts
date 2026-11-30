@@ -351,6 +351,9 @@ export interface DebugGlobal {
   duracionSaltoRobotMs?: number;
   // minirobot (rob-2): robots posados en un planeta, con su posición y saltos.
   robots?: readonly { readonly dueno: number; readonly planetaId: number; readonly x: number; readonly y: number; readonly saltos: number }[];
+  // diferido (dif-2): golpes pendientes con su dueño, coordenadas de mundo y
+  // posición en px CSS. Solo lectura.
+  golpesPendientes?: readonly { readonly dueno: number; readonly x: number; readonly y: number; readonly pantallaX: number; readonly pantallaY: number }[];
   // eventos-universo: calendario y efectos vivos, y un gancho para fijar el
   // próximo evento sin esperar al sorteo (solo e2e).
   proximoEvento?: { readonly enTurnos: number; readonly tipo: string; readonly afectado: number } | null;

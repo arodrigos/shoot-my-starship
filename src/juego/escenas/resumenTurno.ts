@@ -49,6 +49,9 @@ function resumenBase(eventos: readonly EventoSimulacion[]): string {
   if (!impacto && eventos.some((evento) => evento.tipo === "robot-posado")) {
     return "El minirobot se ha agarrado al planeta: saltará hacia su objetivo al empezar tu próximo turno.";
   }
+  if (!impacto && eventos.some((evento) => evento.tipo === "golpe-marcado")) {
+    return "Paquete marcado: caerá del cielo al empezar tu próximo turno.";
+  }
   if (!impacto && detonacionRobot) {
     return fraseRobot(detonacionRobot);
   }
