@@ -150,6 +150,10 @@ export type EventoSimulacion =
       readonly saltos: number;
     }
   | { readonly tipo: "robot-detona"; readonly nave: IdNave; readonly objetivo: IdNave; readonly x: number; readonly y: number; readonly danio: number }
+  // diferido: la marca queda en (x, y) tras el disparo; cuando cae llega
+  // además en resultadoTurno.detonaciones para dibujar la explosión.
+  | { readonly tipo: "golpe-marcado"; readonly nave: IdNave; readonly x: number; readonly y: number }
+  | { readonly tipo: "golpe-cae"; readonly nave: IdNave; readonly x: number; readonly y: number; readonly danio: number }
   // escudo-y-propulsores: el escudo se activa, absorbe un golpe (con el daño
   // que habría hecho, para que la cáscara lo anuncie) o la nave vuela con los
   // propulsores (origen, destino y por qué paró).

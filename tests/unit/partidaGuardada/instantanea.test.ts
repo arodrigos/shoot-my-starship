@@ -218,3 +218,36 @@ describe("pgf-1: reanudar con cada personalidad de IA como rival", () => {
     }
   });
 });
+
+describe("dif-3: golpes pendientes en la partida guardada", () => {
+  const datosConGolpes = (golpes: unknown) => {
+    const { estado, memorias } = jugar(partidaInicial(820, 1180), 1);
+    const datos = datosDe({ ...estado, golpesPendientes: [{ dueno: 0, armaId: "paquete-certificado", x: 400, y: 300 }] }, memorias);
+    const crudo = JSON.parse(crearInstantanea(datos, { versionJuego: VERSION, ahora: 1 })) as Crudo;
+    crudo.estado.golpesPendientes = golpes;
+    return JSON.stringify(crudo);
+  };
+
+  it("conserva una marca válida", () => {
+    const r = valida(datosConGolpes([{ dueno: 0, armaId: "paquete-certificado", x: 400, y: 300 }]));
+    assert.deepStrictEqual(r.datos.estado.golpesPendientes, [{ dueno: 0, armaId: "paquete-certificado", x: 400, y: 300 }]);
+  });
+
+  it("descarta las entradas inválidas (x no finita, dueño o arma inexistentes) y la carga sigue", () => {
+    const r = valida(
+      datosConGolpes([
+        { dueno: 0, armaId: "paquete-certificado", x: null, y: 300 },
+        { dueno: 9, armaId: "paquete-certificado", x: 1, y: 1 },
+        { dueno: 0, armaId: "no-existe", x: 1, y: 1 },
+        { dueno: 1, armaId: "paquete-certificado", x: 7, y: 8 },
+      ]),
+    );
+    assert.deepStrictEqual(r.datos.estado.golpesPendientes, [{ dueno: 1, armaId: "paquete-certificado", x: 7, y: 8 }]);
+  });
+
+  it("una instantánea sin el campo carga sin golpes", () => {
+    const { estado, memorias } = jugar(partidaInicial(820, 1180), 1);
+    const r = valida(crearInstantanea(datosDe(estado, memorias), { versionJuego: VERSION, ahora: 1 }));
+    assert.equal(r.datos.estado.golpesPendientes, undefined);
+  });
+});

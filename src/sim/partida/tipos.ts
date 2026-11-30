@@ -1,5 +1,6 @@
 import type { EstadoAleatorio } from "@/sim/aleatorio";
 import type { EstadoRobot } from "@/sim/armas/minirobot";
+import type { EstadoGolpe } from "@/sim/armas/golpeDiferido";
 import type { RegistroPlanetas } from "@/sim/gravedad/planetas";
 import type { Mascara } from "@/sim/terreno/mascara";
 import type { EstadoUniverso } from "@/sim/universo/tipos";
@@ -111,6 +112,9 @@ export interface EstadoPartida {
   // de su dueño. Ausente (no vacío) mientras no haya ninguno, para que las
   // partidas sin robots serialicen exactamente igual que antes.
   readonly robots?: readonly EstadoRobot[];
+  // diferido: golpes marcados que caen al empezar el turno de su dueño. Ausente
+  // mientras no haya ninguno, por la misma razón que `robots`.
+  readonly golpesPendientes?: readonly EstadoGolpe[];
   // eventos-universo: calendario y efectos vivos. Ausente = partida sin eventos
   // (toda la simulación masiva), que serializa exactamente igual que antes.
   readonly universo?: EstadoUniverso;

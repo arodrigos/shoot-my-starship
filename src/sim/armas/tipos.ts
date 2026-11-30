@@ -42,7 +42,11 @@ export type ComportamientoDeVuelo =
   // rafaga (Hipo Triple): un vuelo por factor, mismo ángulo y potencia ×
   // factor. Cada vuelo sale cuando aterriza el anterior y cruza el terreno
   // que este dejó, a diferencia de disparosSimultaneos (abanico a la vez).
-  | { readonly tipo: "rafaga"; readonly factoresPotencia: readonly number[] };
+  | { readonly tipo: "rafaga"; readonly factoresPotencia: readonly number[] }
+  // diferido (Paquete Certificado): vuela como impacto-simple, pero al llegar
+  // no hace daño ni deja huella: deja una marca (src/sim/armas/golpeDiferido.ts)
+  // que cae desde el borde superior al empezar el siguiente turno de su dueño.
+  | { readonly tipo: "diferido" };
 
 // Eje 2 (huella en el terreno): la forma que deja en la máscara. "circular"
 // cubre cráter y relleno según el signo; "capsula" es la excavación alargada

@@ -850,7 +850,11 @@ export function resolverDisparo(params: ParametrosResolverDisparo): ResultadoDis
   const robotPosado =
     arma.comportamiento.tipo === "minirobot" && puntosDeImpacto.length > 0 && puntosDeImpacto[0].impactoNave === undefined;
 
-  if (fallo || proyectilPerdido || robotPosado) {
+  // diferido: el punto de llegada solo se marca; el daño y la huella los pone
+  // avanzar() cuando cae el golpe, aunque el vuelo haya tocado un casco.
+  const golpeMarcado = arma.comportamiento.tipo === "diferido" && puntosDeImpacto.length > 0;
+
+  if (fallo || proyectilPerdido || robotPosado || golpeMarcado) {
     const danioPorPunto = puntosDeImpacto.map(() => 0);
     return {
       mascara,
