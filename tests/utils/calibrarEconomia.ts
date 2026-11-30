@@ -45,6 +45,8 @@ export interface FilaPrecio {
 export const DESVIACIONES_DECLARADAS: Readonly<Record<string, string>> = {
   "rayo-laser":
     "Haz instantáneo inmune a la gravedad: la facilidad medida (1,2 %) subestima lo que paga el que no tiene que calcular la curva, así que el precio se queda cerca del máximo y su daño por crédito cae por debajo de la banda.",
+  "paquete-certificado":
+    "La marca no hace daño al llegar y el arnés de un solo disparo no mide la caída diferida: su facilidad medida es 0 y su daño por crédito no se puede calcular con esta tabla. Se fija en el precio de la curva con facilidad 0 (igual que el Minirobot) y equilibrio-arsenal lo recalibra con partidas enteras.",
 };
 
 export const BANDA_VALOR: readonly [number, number] = [0.6, 1.6];

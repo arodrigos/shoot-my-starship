@@ -285,7 +285,7 @@ export const CATALOGO_ARMAS: readonly Arma[] = [
     descripcion: "No explota al llegar: deja una marca y cae desde el cielo sobre ese punto cuando vuelve tu turno. El rival tiene tiempo de leer el aviso y apartarse.",
     comportamiento: { tipo: "diferido" },
     huella: { tipo: "circular", radio: 30, signo: "restar" },
-    efecto: { tipo: "danio", radioEfectoPx: 40, danioMaximo: 30 },
+    efecto: { tipo: "danio", radioEfectoPx: 65, danioMaximo: 30 },
     fiabilidad: 1,
     // El arnés de medición mide un solo disparo y la marca no hace daño al llegar:
     // su facilidad medida es 0 y la curva da 30. Es la desviación del Minirobot;
