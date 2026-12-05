@@ -41,6 +41,13 @@ async function empezar(page: Page, tam: { w: number; h: number }): Promise<void>
 for (const t of TAMANOS) {
   test(`dif-2: la marca se ve y se anuncia, persiste en el turno del rival y cae al empezar el siguiente turno propio (${t.w}x${t.h})`, async ({ page }) => {
     test.setTimeout(300000);
+    // registroDetonaciones solo guarda la primera detonación de cada turno (la del rival);
+    // la de la caída llega en la misma lista, así que se recoge de __debug.detonaciones.
+    await page.addInitScript(() => {
+      const vistas = new Set<string>();
+      (window as unknown as { __armasVistas: Set<string> }).__armasVistas = vistas;
+      setInterval(() => (window.__debug?.detonaciones ?? []).forEach((d) => vistas.add(d.armaId)), 10);
+    });
     await empezar(page, t);
     await page.getByTestId("disparar").click();
     await page.waitForFunction(() => (window.__debug.golpesPendientes?.length ?? 0) === 1, undefined, { timeout: 90000, polling: "raf" });
@@ -61,7 +68,6 @@ for (const t of TAMANOS) {
     // Al empezar el siguiente turno propio la marca ya ha caído: una detonación del paquete y la lista vacía.
     await page.waitForFunction(() => (window.__debug.golpesPendientes?.length ?? 0) === 0, undefined, { timeout: 120000, polling: "raf" });
     await page.screenshot({ path: `capturas/arma-golpe-diferido-25-caida-${t.w}x${t.h}.png` });
-    const registro = await page.evaluate(() => window.__debug.registroDetonaciones ?? []);
-    expect(registro.some((r) => r.armaId === "paquete-certificado")).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { __armasVistas: Set<string> }).__armasVistas.has("paquete-certificado"))).toBe(true);
   });
 }
