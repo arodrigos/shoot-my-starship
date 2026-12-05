@@ -42,6 +42,7 @@ export const LA_CONTABLE: Personalidad = {
     "zanjadora-manolita",
     "graviton-segunda-mano",
     "vertedero-portatil",
+    "paquete-certificado",
   ],
   bancoDeFrases: [
     "Registro el impacto como pérdida ordinaria. Su nave, a valor de chatarra, ya estaba provisionada.",
@@ -82,6 +83,7 @@ export const ALMIRANTE_BISAGRA: Personalidad = {
     "zanjadora-manolita",
     "graviton-segunda-mano",
     "vertedero-portatil",
+    "paquete-certificado",
   ],
   bancoDeFrases: [
     "Anote, teniente: el enemigo ha sido conminado a rendirse. Anote también que se ha reído.",
@@ -125,6 +127,7 @@ export const CHISPA: Personalidad = {
     "racimo-de-tuppers",
     "pepinazo-cortesia",
     "despedida",
+    "paquete-certificado",
   ],
   bancoDeFrases: [
     "¡Perfecto! O sea, no era ahí, pero perfecto igual. Perdona, llave inglesa, no era por ti.",
