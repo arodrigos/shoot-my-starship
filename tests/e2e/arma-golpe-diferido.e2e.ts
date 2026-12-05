@@ -52,7 +52,7 @@ for (const t of TAMANOS) {
     expect(marca.pantallaX).toBeLessThanOrEqual(lienzo!.x + lienzo!.width);
     expect(marca.pantallaY).toBeGreaterThanOrEqual(lienzo!.y);
     expect(marca.pantallaY).toBeLessThanOrEqual(lienzo!.y + lienzo!.height);
-    await page.waitForFunction(() => (window.__debug.anuncios?.() ?? []).some((a) => /^Golpe marcado cerca de /.test(a.texto)), undefined, { timeout: 30000 });
+    await page.waitForFunction(() => /Golpe marcado cerca de /.test(window.__debug.resultadoTurno ?? ""), undefined, { timeout: 30000 });
     await page.screenshot({ path: `capturas/arma-golpe-diferido-25-marca-${t.w}x${t.h}.png` });
     // Turno del rival: la marca sigue en el mundo.
     await page.waitForFunction(() => window.__debug.control!.puedeDisparar !== true, undefined, { timeout: 30000 }).catch(() => undefined);
