@@ -352,6 +352,8 @@ function callarVoz(): void {
   obtenerLocutor().callar();
 }
 
+const DURACION_COLUMNA_CAIDA_MS = 400;
+
 export class Partida extends Phaser.Scene {
   private estado!: EstadoPartida;
   private semillaFondo: number | undefined;
@@ -2189,6 +2191,11 @@ export class Partida extends Phaser.Scene {
       const m = 24 + margen;
       objetivos.push({ tipo: "impacto", x: this.impactoCamara.x - m, y: this.impactoCamara.y - m, ancho: m * 2, alto: m * 2 });
     }
+    // dif-2: la marca pendiente (retícula y etiqueta) siempre dentro del encuadre.
+    for (const golpe of this.estado.golpesPendientes ?? []) {
+      const r = radioEfectoEnMundo(buscarArma(golpe.armaId), this.estado.mundo.ancho, this.estado.mundo.alto) + margen;
+      objetivos.push({ tipo: "impacto", x: golpe.x - r, y: golpe.y - r - 3 * margen, ancho: r * 2, alto: r * 2 + 3 * margen });
+    }
     this.camaraCtl.fijarObjetivos(objetivos);
     this.publicarNavesParaAvisos(objetivos);
   }
@@ -2993,6 +3000,34 @@ export class Partida extends Phaser.Scene {
   // tiro, 1,2 s. Con movimiento reducido no hay destello ni fundido, solo el
   // texto. El rectángulo se publica en __debug porque el texto vive en el
   // lienzo y ningún selector de DOM lo ve.
+  // dif-2: la columna que baja del borde superior hasta el punto de caída, 400 ms.
+  // Con movimiento reducido se queda fija el mismo tiempo, sin desvanecerse.
+  private mostrarColumnaCaida(x: number, y: number, movimientoReducido: boolean): void {
+    reproducirEfecto("disparo", "paquete-certificado-caida");
+    const columna = this.add.graphics().setDepth(27);
+    columna.fillStyle(0xffffff, 0.55).fillRect(x - 6, 0, 12, y);
+    if (movimientoReducido) {
+      this.time.delayedCall(DURACION_COLUMNA_CAIDA_MS, () => columna.destroy());
+      return;
+    }
+    this.tweens.add({ targets: columna, alpha: 0, duration: DURACION_COLUMNA_CAIDA_MS, onComplete: () => columna.destroy() });
+  }
+
+  // Nave viva más cercana a un punto, para anunciar «Golpe marcado cerca de …».
+  private naveMasCercana(estado: EstadoPartida, x: number, y: number): string {
+    let mejor = 0;
+    let mejorDistancia = Number.POSITIVE_INFINITY;
+    estado.naves.forEach((nave, id) => {
+      if (nave.integridad <= 0) return;
+      const distancia = Math.hypot(nave.x - x, (nave.y ?? alturaSuperficie(estado.mascara, nave.x) ?? y) - y);
+      if (distancia < mejorDistancia) {
+        mejorDistancia = distancia;
+        mejor = id;
+      }
+    });
+    return nombreDeNave(this.controladores, mejor);
+  }
+
   private mostrarAvisoPerdido(salida: { borde: string; x: number; y: number }, movimientoReducido: boolean): void {
     // El texto se coloca contra los bordes de lo que la cámara enseña tras el
     // cambio de turno, no contra los del mundo: con la vista alejada (zoom < 1)
@@ -3185,6 +3220,7 @@ export class Partida extends Phaser.Scene {
       if (evento.tipo === "proyectil-perdido" && evento.salida) {
         this.mostrarAvisoPerdido(evento.salida, movimientoReducido);
       }
+      if (evento.tipo === "golpe-cae") this.mostrarColumnaCaida(evento.x, evento.y, movimientoReducido);
       if (evento.tipo === "impacto") {
         // sonido-procedimental (snd-2): distinto de "roce" de abajo -- el
         // mismo contraste que ya hace contacto-honesto a nivel visual, ahora
@@ -3358,7 +3394,7 @@ export class Partida extends Phaser.Scene {
       ? estadoAntes.naves.flatMap((nave, id) => (nave.integridad > 0 && estadoDespues.naves[id].integridad <= 0 ? [id] : []))
       : [];
     publicarResultadoTurno(
-      [resumenTurno(eventos), ...eliminadas.map((id) => `${nombreDeNave(this.controladores, id)} queda eliminada.`)].join(" "),
+      [resumenTurno(eventos, (x, y) => this.naveMasCercana(estadoDespues, x, y)), ...eliminadas.map((id) => `${nombreDeNave(this.controladores, id)} queda eliminada.`)].join(" "),
     );
     window.__debug!.eliminadas = [...(window.__debug!.eliminadas ?? []), ...eliminadas];
 
