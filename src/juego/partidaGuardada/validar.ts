@@ -131,6 +131,16 @@ function estadoValido(valor: unknown, jugadores: number): EstadoPartida {
   if (saldos !== undefined && saldos.length !== naves.length) fallar("datos");
   if (e.planetas !== undefined) lista(e.planetas).forEach((p) => numero(objeto(p).id));
   if (e.robots !== undefined) lista(e.robots).forEach((r) => armaValida(String(objeto(r).armaId)));
+  // Un golpe pendiente con datos inválidos se descarta sin tumbar la carga
+  // (dif-3): la partida sigue sin esa marca en vez de perderse entera.
+  const golpesPendientes =
+    e.golpesPendientes === undefined
+      ? undefined
+      : lista(e.golpesPendientes).flatMap((g) => {
+          if (!esObjeto(g) || !esFinito(g.x) || !esFinito(g.y) || typeof g.armaId !== "string" || !buscarArmaOpcional(g.armaId)) return [];
+          if (!Number.isInteger(g.dueno) || (g.dueno as number) < 0 || (g.dueno as number) >= naves.length) return [];
+          return [{ dueno: g.dueno as number, armaId: g.armaId, x: g.x, y: g.y }];
+        });
   if (e.ronda !== undefined) entero(e.ronda, 1, 10_000);
   if (e.muerteSubita !== undefined && typeof e.muerteSubita !== "boolean") fallar("datos");
 
@@ -147,6 +157,10 @@ function estadoValido(valor: unknown, jugadores: number): EstadoPartida {
   const estado: Objeto = { ...e, mascara };
   if (saldos !== undefined) estado.saldos = saldos;
   if (universo !== undefined) estado.universo = universo;
+  if (golpesPendientes !== undefined) {
+    if (golpesPendientes.length > 0) estado.golpesPendientes = golpesPendientes;
+    else delete estado.golpesPendientes;
+  }
   return estado as unknown as EstadoPartida;
 }
 

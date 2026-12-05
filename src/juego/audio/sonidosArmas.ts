@@ -25,6 +25,10 @@ export const SONIDO_DISPARO_POR_ARMA: Readonly<Record<string, ParametrosZzfx>> =
   "mosca-cojonera": [0.6, 0.3, 700, 0.02, 0.1, 0.075, 0, 1, 0, 0, 0, 0, 0.04, 0, 60, 0, 0, 0.9, 0, 0.8, 0],
   "gancho-pegajoso": [0.8, 0.05, 200, 0, 0.025, 0.1, 3, 1, 12, 0, 0, 0, 0, 0.1, 0, 0, 0.025, 0.8, 0, 0, 0],
   "minirobot-saltaplanetas": [0.7, 0.05, 440, 0, 0.025, 0.125, 1, 1, 0, 0, 220, 0.06, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+  // Paquete Certificado: el pitido largo de un sello que cae, grave y descendente.
+  "paquete-certificado": [0.8, 0.05, 520, 0.01, 0.06, 0.2, 0, 1, -6, 0, 0, 0, 0, 0, 0, 0, 0, 0.9, 0.02, 0, 0],
+  // Caída del golpe diferido (variante propia del disparo): silbido agudo que baja y termina en golpe seco.
+  "paquete-certificado-caida": [0.9, 0.05, 900, 0.02, 0.12, 0.25, 1, 1.2, -18, 0, 0, 0, 0, 0, 0, 0.1, 0, 0.8, 0.05, 0, 0],
 };
 
 // Un arma sin entrada (por ejemplo, una futura) suena a un disparo genérico en

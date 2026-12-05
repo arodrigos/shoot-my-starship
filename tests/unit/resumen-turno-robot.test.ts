@@ -35,3 +35,9 @@ test("vis-1: un disparo fallido sin robot sigue sin mencionarlo", () => {
   const texto = resumenTurno([{ tipo: "arma-falla" }] as unknown as EventoSimulacion[]);
   assert.ok(!texto.includes("minirobot"));
 });
+
+// dif-2: la región aria-live nombra la nave más cercana a la marca.
+test("dif-2: un disparo que solo marca se anuncia como «Golpe marcado cerca de <nave>»", () => {
+  const eventos = [{ tipo: "golpe-marcado", nave: 0, x: 10, y: 20 }] as unknown as EventoSimulacion[];
+  assert.equal(resumenTurno(eventos, (x, y) => `Nave@${x},${y}`), "Golpe marcado cerca de Nave@10,20.");
+});

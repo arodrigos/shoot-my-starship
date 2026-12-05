@@ -18,4 +18,5 @@ export const FACILIDAD_MEDIDA_PCT: Readonly<Record<string, number>> = {
   "gancho-pegajoso": 6.9,
   "minirobot-saltaplanetas": 2.4,
   "hipo-triple": 8.3,
+  "paquete-certificado": 0.0,
 };

@@ -5,8 +5,8 @@ import type { EventoSimulacion } from "@/sim/partida/eventos";
 // render-espacio (esp-6): el texto del panel "resultado del turno" -- un
 // mensaje propio para "proyectil perdido en órbita" (grav-6), porque ese
 // turno no tiene ni impacto ni fallo que describir con el resto de casos.
-export function resumenTurno(eventos: readonly EventoSimulacion[]): string {
-  const base = resumenBase(eventos);
+export function resumenTurno(eventos: readonly EventoSimulacion[], naveCercaDe: (x: number, y: number) => string = () => "una nave"): string {
+  const base = resumenBase(eventos, naveCercaDe);
   const objetos = eventos.flatMap((evento) => {
     if (evento.tipo !== "objeto-alcanza") return [];
     return evento.objeto === "corazon" ? [`¡Corazón galáctico! +${evento.cambio} de vida.`] : [`¡Tormenta solar! ${evento.cambio} de vida.`];
@@ -14,7 +14,7 @@ export function resumenTurno(eventos: readonly EventoSimulacion[]): string {
   return [...objetos, base].join(" ");
 }
 
-function resumenBase(eventos: readonly EventoSimulacion[]): string {
+function resumenBase(eventos: readonly EventoSimulacion[], naveCercaDe: (x: number, y: number) => string): string {
   const escudoActivado = eventos.find((evento) => evento.tipo === "escudo-activado");
   if (escudoActivado) return "Escudo activado: los disparos ajenos no te harán daño durante 2 turnos tuyos.";
   const vuelo = eventos.find((evento): evento is Extract<EventoSimulacion, { tipo: "propulsores" }> => evento.tipo === "propulsores");
@@ -49,6 +49,8 @@ function resumenBase(eventos: readonly EventoSimulacion[]): string {
   if (!impacto && eventos.some((evento) => evento.tipo === "robot-posado")) {
     return "El minirobot se ha agarrado al planeta: saltará hacia su objetivo al empezar tu próximo turno.";
   }
+  const marcado = eventos.find((evento): evento is Extract<EventoSimulacion, { tipo: "golpe-marcado" }> => evento.tipo === "golpe-marcado");
+  if (!impacto && marcado) return `Golpe marcado cerca de ${naveCercaDe(marcado.x, marcado.y)}.`;
   if (!impacto && detonacionRobot) {
     return fraseRobot(detonacionRobot);
   }

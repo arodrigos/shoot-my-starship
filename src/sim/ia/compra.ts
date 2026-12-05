@@ -15,6 +15,18 @@ export interface CompraIA {
   readonly aleatorio: EstadoAleatorio;
 }
 
+// Lo que la IA sabe del golpe diferido al comprar: su valor sobre el objetivo
+// de ahora (ya descontado) y si ya tiene una marca propia pendiente.
+export interface ContextoDiferido {
+  readonly valor: number;
+  readonly marcaPropia: boolean;
+}
+
+// atajo: la facilidad de acertar el punto de marca no se mide (el arnés de un
+// disparo da 0); se toma la de las armas de impacto simple del catálogo (~3 %).
+// Mejorar cuando medir:ia pueda medir partidas enteras con marcas.
+const FACILIDAD_DIFERIDO_PCT = 3;
+
 function haceDanio(arma: Arma): boolean {
   return arma.efecto.tipo !== "empuje" && arma.efecto.danioMaximo > 0;
 }
@@ -26,9 +38,18 @@ function agotada(arma: Arma, usosPorArma: Readonly<Record<string, number>>): boo
 // Daño esperado por disparo: el daño máximo ponderado por la facilidad medida
 // de acertar y por la fiabilidad. Es la misma medida que usó el reprecio, así
 // «mejor daño por crédito» significa lo mismo para la IA que para el precio.
-function danioEsperado(arma: Arma): number {
+function danioEsperado(arma: Arma, diferido?: ContextoDiferido): number {
   if (arma.efecto.tipo === "empuje") return 0;
+  if (arma.comportamiento.tipo === "diferido") {
+    return diferido === undefined || diferido.marcaPropia ? 0 : diferido.valor * (FACILIDAD_DIFERIDO_PCT / 100);
+  }
   return arma.efecto.danioMaximo * ((FACILIDAD_MEDIDA_PCT[arma.id] ?? 0) / 100) * arma.fiabilidad;
+}
+
+// dif-5c: con una marca propia pendiente (o sin valor sobre el objetivo) la IA
+// no vuelve a marcar.
+function puedeUsarse(arma: Arma, diferido?: ContextoDiferido): boolean {
+  return arma.comportamiento.tipo !== "diferido" || (diferido !== undefined && !diferido.marcaPropia && diferido.valor > 0);
 }
 
 // La gratis de reserva: la primera con daño de su orden de preferencia, para
@@ -49,10 +70,11 @@ export function decidirCompraTurno(
   turnoPropio: number,
   aleatorio: EstadoAleatorio,
   usosPorArma: Readonly<Record<string, number>> = {},
+  diferido?: ContextoDiferido,
 ): CompraIA {
   const asequibles = personalidad.ordenPreferenciaArmas
     .map((id) => armaEfectiva(buscarArma(id), true))
-    .filter((arma) => costeArma(arma) > 0 && costeArma(arma) <= saldo && haceDanio(arma) && !agotada(arma, usosPorArma));
+    .filter((arma) => costeArma(arma) > 0 && costeArma(arma) <= saldo && haceDanio(arma) && !agotada(arma, usosPorArma) && puedeUsarse(arma, diferido));
   const reserva = gratisDeReserva(personalidad);
 
   if (personalidad.id === "almirante-bisagra") {
@@ -65,7 +87,7 @@ export function decidirCompraTurno(
     const techo = saldo / Math.max(1, TURNOS_DE_REFERENCIA_AHORRO - turnoPropio);
     const dentro = asequibles.filter((arma) => costeArma(arma) <= techo);
     const mejor = dentro.reduce<Arma | null>(
-      (actual, arma) => (actual === null || danioEsperado(arma) / costeArma(arma) > danioEsperado(actual) / costeArma(actual) ? arma : actual),
+      (actual, arma) => (actual === null || danioEsperado(arma, diferido) / costeArma(arma) > danioEsperado(actual, diferido) / costeArma(actual) ? arma : actual),
       null,
     );
     return { armaId: mejor?.id ?? reserva, aleatorio };

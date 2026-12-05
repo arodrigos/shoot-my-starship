@@ -1,7 +1,8 @@
-import { buscarArma } from "@/sim/armas/catalogo";
+import { buscarArma, CATALOGO_ARMAS } from "@/sim/armas/catalogo";
 import { PRESUPUESTO_VUELOS_RIVAL_TURNO, valorarRival } from "@/sim/ia/busquedaMultipozo";
 import { decidirCompraTurno } from "@/sim/ia/compra";
 import { debeActivarEscudoIA } from "@/sim/ia/equipo";
+import { elegirEsquiva, tieneMarcaPropia, valorGolpeDiferido } from "@/sim/ia/golpeDiferido";
 import { ARMA_BASE_ID, decidirTurnoIA, type UltimoIntentoIA } from "@/sim/ia/decidir";
 import type { Personalidad } from "@/sim/ia/tipos";
 import type { NavePosicion } from "@/sim/naves/impacto";
@@ -17,6 +18,9 @@ import { idsNavesVivas, type EstadoPartida, type FuenteDeTurno, type IdNave } fr
 // que mantiene idénticas, bit a bit, las partidas 1vIA. El empate (también
 // "ningún rival alcanzable") se rompe por cercanía horizontal.
 export const PRESUPUESTO_ELECCION_OBJETIVO = 90;
+
+// El catálogo es de datos: el arma diferida se busca por su comportamiento, no por id.
+const ARMA_DIFERIDA = CATALOGO_ARMAS.find((arma) => arma.comportamiento.tipo === "diferido") ?? CATALOGO_ARMAS[0];
 
 interface EleccionObjetivo {
   readonly objetivoId: IdNave;
@@ -119,10 +123,16 @@ export function crearFuenteIA(
     // economia-rectificada: con saldo, la IA decide su compra antes de apuntar
     // y el azar de esa decisión sale del mismo estado que el resto del turno.
     const saldo = estado.modo === "presupuesto" ? estado.saldos?.[tirador] : undefined;
+    // dif-5b: dentro del radio de una marca ajena, la IA se aparta antes que disparar.
+    const esquiva = elegirEsquiva(estado, tirador);
+    if (esquiva) {
+      return { entrada: { accion: "propulsores", arma: "propulsores", anguloGrados: esquiva.anguloGrados, potencia: esquiva.potencia, objetivoId }, estado };
+    }
+    const diferido = { valor: valorGolpeDiferido(ARMA_DIFERIDA.id, estado, objetivoId), marcaPropia: tieneMarcaPropia(estado.golpesPendientes, tirador) };
     const compra =
       saldo === undefined
         ? undefined
-        : decidirCompraTurno(personalidad, saldo, Math.floor(estado.numeroTurno / estado.ordenTurno.length), estado.aleatorio, usosPorArma);
+        : decidirCompraTurno(personalidad, saldo, Math.floor(estado.numeroTurno / estado.ordenTurno.length), estado.aleatorio, usosPorArma, diferido);
 
     if (debeActivarEscudoIA({ integridad: naveTiradora.integridad, saldo, danioRecibidoDesdeSuTurno, escudoActivo: (naveTiradora.escudoTurnosRestantes ?? 0) > 0 })) {
       return { entrada: { accion: "escudo", arma: "escudo", anguloGrados: 0, potencia: 0, objetivoId }, estado };

@@ -22,6 +22,7 @@ import { alturaSuperficie, detenerseEnSuelo, ALTURA_CANON_PX, resolverDisparo, a
 import type { Mascara } from "@/sim/terreno/mascara";
 import { radioEfectoDeArma } from "@/sim/partida/detonaciones";
 import { buscarArma, CATALOGO_ARMAS } from "@/sim/armas/catalogo";
+import { radioEfectoEnMundo } from "@/sim/armas/radioEfecto";
 import { resumenTurno } from "@/juego/escenas/resumenTurno";
 import type { Arma } from "@/sim/armas/tipos";
 import { crearRastreadorImpactoNaves, type RastreadorImpactoNaves } from "@/sim/naves/impacto";
@@ -351,6 +352,8 @@ function callarVoz(): void {
   obtenerLocutor().callar();
 }
 
+const DURACION_COLUMNA_CAIDA_MS = 400;
+
 export class Partida extends Phaser.Scene {
   private estado!: EstadoPartida;
   private semillaFondo: number | undefined;
@@ -421,6 +424,7 @@ export class Partida extends Phaser.Scene {
   // fantasma: una entrada por nave muerta, hasta el final de la partida.
   private fantasmasNave = new Map<number, FantasmaNave>();
   private marcasRobot: Phaser.GameObjects.GameObject[] = [];
+  private marcasGolpe: Phaser.GameObjects.GameObject[] = [];
   private marcasObjeto: Phaser.GameObjects.GameObject[] = [];
   private indicadorDeriva!: IndicadorDeriva;
   // Reloj del rótulo de deriva. Phaser recorta el delta a 200 ms por fotograma,
@@ -937,6 +941,7 @@ export class Partida extends Phaser.Scene {
           })),
         };
         this.refrescarRobots();
+        this.refrescarGolpes();
       }
       seleccionarArma(escenario.arma);
       fijarApuntadoDirecto(escenario.anguloGrados, escenario.potencia, escenario.conservarAyuda === true);
@@ -1325,6 +1330,7 @@ export class Partida extends Phaser.Scene {
     window.__debug.numeroTurno = this.estado.numeroTurno;
     this.refrescarEconomia();
     this.refrescarRobots();
+    this.refrescarGolpes();
     this.refrescarObjetos();
     publicarJugable(this.puedeJugarAhora());
     publicarPreparando(false);
@@ -2185,6 +2191,11 @@ export class Partida extends Phaser.Scene {
       const m = 24 + margen;
       objetivos.push({ tipo: "impacto", x: this.impactoCamara.x - m, y: this.impactoCamara.y - m, ancho: m * 2, alto: m * 2 });
     }
+    // dif-2: la marca pendiente (retícula y etiqueta) siempre dentro del encuadre.
+    for (const golpe of this.estado.golpesPendientes ?? []) {
+      const r = radioEfectoEnMundo(buscarArma(golpe.armaId), this.estado.mundo.ancho, this.estado.mundo.alto) + margen;
+      objetivos.push({ tipo: "impacto", x: golpe.x - r, y: golpe.y - r - 3 * margen, ancho: r * 2, alto: r * 2 + 3 * margen });
+    }
     this.camaraCtl.fijarObjetivos(objetivos);
     this.publicarNavesParaAvisos(objetivos);
   }
@@ -2989,6 +3000,34 @@ export class Partida extends Phaser.Scene {
   // tiro, 1,2 s. Con movimiento reducido no hay destello ni fundido, solo el
   // texto. El rectángulo se publica en __debug porque el texto vive en el
   // lienzo y ningún selector de DOM lo ve.
+  // dif-2: la columna que baja del borde superior hasta el punto de caída, 400 ms.
+  // Con movimiento reducido se queda fija el mismo tiempo, sin desvanecerse.
+  private mostrarColumnaCaida(x: number, y: number, movimientoReducido: boolean): void {
+    reproducirEfecto("disparo", "paquete-certificado-caida");
+    const columna = this.add.graphics().setDepth(27);
+    columna.fillStyle(0xffffff, 0.55).fillRect(x - 6, 0, 12, y);
+    if (movimientoReducido) {
+      this.time.delayedCall(DURACION_COLUMNA_CAIDA_MS, () => columna.destroy());
+      return;
+    }
+    this.tweens.add({ targets: columna, alpha: 0, duration: DURACION_COLUMNA_CAIDA_MS, onComplete: () => columna.destroy() });
+  }
+
+  // Nave viva más cercana a un punto, para anunciar «Golpe marcado cerca de …».
+  private naveMasCercana(estado: EstadoPartida, x: number, y: number): string {
+    let mejor = 0;
+    let mejorDistancia = Number.POSITIVE_INFINITY;
+    estado.naves.forEach((nave, id) => {
+      if (nave.integridad <= 0) return;
+      const distancia = Math.hypot(nave.x - x, (nave.y ?? alturaSuperficie(estado.mascara, nave.x) ?? y) - y);
+      if (distancia < mejorDistancia) {
+        mejorDistancia = distancia;
+        mejor = id;
+      }
+    });
+    return nombreDeNave(this.controladores, mejor);
+  }
+
   private mostrarAvisoPerdido(salida: { borde: string; x: number; y: number }, movimientoReducido: boolean): void {
     // El texto se coloca contra los bordes de lo que la cámara enseña tras el
     // cambio de turno, no contra los del mundo: con la vista alejada (zoom < 1)
@@ -3181,6 +3220,7 @@ export class Partida extends Phaser.Scene {
       if (evento.tipo === "proyectil-perdido" && evento.salida) {
         this.mostrarAvisoPerdido(evento.salida, movimientoReducido);
       }
+      if (evento.tipo === "golpe-cae") this.mostrarColumnaCaida(evento.x, evento.y, movimientoReducido);
       if (evento.tipo === "impacto") {
         // sonido-procedimental (snd-2): distinto de "roce" de abajo -- el
         // mismo contraste que ya hace contacto-honesto a nivel visual, ahora
@@ -3354,7 +3394,7 @@ export class Partida extends Phaser.Scene {
       ? estadoAntes.naves.flatMap((nave, id) => (nave.integridad > 0 && estadoDespues.naves[id].integridad <= 0 ? [id] : []))
       : [];
     publicarResultadoTurno(
-      [resumenTurno(eventos), ...eliminadas.map((id) => `${nombreDeNave(this.controladores, id)} queda eliminada.`)].join(" "),
+      [resumenTurno(eventos, (x, y) => this.naveMasCercana(estadoDespues, x, y)), ...eliminadas.map((id) => `${nombreDeNave(this.controladores, id)} queda eliminada.`)].join(" "),
     );
     window.__debug!.eliminadas = [...(window.__debug!.eliminadas ?? []), ...eliminadas];
 
@@ -3369,6 +3409,7 @@ export class Partida extends Phaser.Scene {
       this.animarDesplazamientos(eventos);
       this.refrescarEconomia();
       this.refrescarRobots();
+      this.refrescarGolpes();
       this.reproducirSaltosRobot(eventos, prefiereMovimientoReducido());
       this.refrescarObjetos();
       this.refrescarUniverso(eventos);
@@ -3863,6 +3904,7 @@ export class Partida extends Phaser.Scene {
         cuerpo.destroy();
         for (const contador of contadores) contador.destroy();
         this.refrescarRobots();
+        this.refrescarGolpes();
         window.__debug!.reproduccion = { activa: true, naves: window.__debug!.reproduccion?.naves ?? [], robots: [] };
       },
     });
@@ -4024,6 +4066,36 @@ export class Partida extends Phaser.Scene {
         texto: `${etiquetaMinirobot(nombreDeNave(this.controladores, robot.dueno), this.controladores[robot.dueno]?.tipo === "humano", contarHumanos(this.controladores))}: salto ${robot.saltos}/${MAX_SALTOS_ROBOT}`,
       })),
     );
+  }
+
+  // diferido (dif-2): la marca persiste en el mundo hasta que cae. Se redibuja
+  // entera desde el estado del núcleo, que es la única fuente de verdad.
+  private refrescarGolpes(): void {
+    for (const marca of this.marcasGolpe) marca.destroy();
+    this.marcasGolpe = [];
+    const golpes = this.estado.golpesPendientes ?? [];
+    const humanos = contarHumanos(this.controladores);
+    for (const golpe of golpes) {
+      const arma = buscarArma(golpe.armaId);
+      const radio = radioEfectoEnMundo(arma, this.estado.mundo.ancho, this.estado.mundo.alto);
+      const color = COLORES_NAVE[golpe.dueno] ?? COLORES_NAVE[0];
+      const propio = this.controladores[golpe.dueno]?.tipo === "humano" && humanos === 1;
+      const reticula = this.add.graphics().setDepth(28).setPosition(golpe.x, golpe.y);
+      reticula.lineStyle(3, color, 0.95).strokeCircle(0, 0, radio);
+      reticula.lineStyle(3, color, 0.95).lineBetween(-radio, 0, radio, 0).lineBetween(0, -radio, 0, radio);
+      const etiqueta = this.add
+        .text(golpe.x, golpe.y - radio - 6, propio ? "Cae en tu turno" : `Cae en el turno de ${nombreDeNave(this.controladores, golpe.dueno)}`, {
+          fontSize: `${TAMANO_TEXTO_FANTASMA_PX}px`,
+          color: "#ffffff",
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(28);
+      this.marcasGolpe.push(reticula, etiqueta);
+    }
+    window.__debug!.golpesPendientes = golpes.map((golpe) => {
+      const pantalla = mundoAPantallaCss(this, { x: golpe.x, y: golpe.y });
+      return { dueno: golpe.dueno, x: golpe.x, y: golpe.y, pantallaX: pantalla.x, pantallaY: pantalla.y };
+    });
   }
 
   private dibujarRobots(robots: readonly EstadoRobot[], ocultos?: ReadonlySet<string>): void {

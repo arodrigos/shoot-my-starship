@@ -29,6 +29,7 @@ aparte que mantener sincronizada con el resolutor.
 | Gancho Pegajoso | 24 | 38 | 0.93s | 6.9% | 75 |
 | Minirobot Saltaplanetas | 40 | 50 | 1.09s | 2.4% | 60 |
 | Hipo Triple | 14 | 18 | 1.25s | 8.3% | 75 |
+| Paquete Certificado | 30 | 65 | n/a | 0.0% | 30 |
 
 ## Dominancia
 

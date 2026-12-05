@@ -1,6 +1,7 @@
 import { buscarArma } from "@/sim/armas/catalogo";
 import { alturaSuperficie, danioPorDistancia, limitarDanioCombinado, resolverDisparo as resolverDisparoReal, type ResultadoDisparo } from "@/sim/armas/resolver";
 import { distanciaACasco } from "@/sim/naves/contacto";
+import { crearGolpe, faseDeGolpes, type EstadoGolpe } from "@/sim/armas/golpeDiferido";
 import { crearRobot, faseDeRobots, type EstadoRobot } from "@/sim/armas/minirobot";
 import { avanzarObjetos } from "@/sim/universo/objetos";
 import { avanzarUniverso, factorDanio } from "@/sim/universo/efectos";
@@ -106,6 +107,7 @@ export interface FaseImpacto {
   readonly planetas: EstadoPartida["planetas"];
   readonly aleatorio: EstadoPartida["aleatorio"];
   readonly robots: readonly EstadoRobot[];
+  readonly golpes: readonly EstadoGolpe[];
   readonly saldos: EstadoPartida["saldos"];
   readonly eventos: EventoSimulacion[];
   readonly detonaciones: Detonacion[];
@@ -275,11 +277,18 @@ export function resolverImpacto(estado: EstadoPartida, entrada: EntradaDeTurno):
     : undefined;
   if (robotNuevo) eventos.push({ tipo: "robot-posado", nave: tirador, x: robotNuevo.x, y: robotNuevo.y });
 
-  const detonaciones = puntoRobot
+  // diferido: el vuelo solo marca el punto de llegada; ni explosión ni evento de
+  // impacto hasta que el golpe cae.
+  const puntoGolpe =
+    arma.comportamiento.tipo === "diferido" && !resultado.fallo && !resultado.proyectilPerdido ? resultado.puntosDeImpacto[0] : undefined;
+  const golpeNuevo = puntoGolpe ? crearGolpe(tirador, arma.id, puntoGolpe) : undefined;
+  if (golpeNuevo) eventos.push({ tipo: "golpe-marcado", nave: tirador, x: golpeNuevo.x, y: golpeNuevo.y });
+
+  const detonaciones = puntoRobot || puntoGolpe
     ? []
     : detonacionesDeDisparo(arma, resultado.puntosDeImpacto, resultado.danioPorPunto, estado.mascara, estado.mundo);
 
-  (puntoRobot ? [] : resultado.puntosDeImpacto).forEach((punto, indice) => {
+  (puntoRobot || puntoGolpe ? [] : resultado.puntosDeImpacto).forEach((punto, indice) => {
     eventos.push({
       tipo: "impacto",
       x: punto.x,
@@ -443,6 +452,7 @@ export function resolverImpacto(estado: EstadoPartida, entrada: EntradaDeTurno):
     planetas: planetasTrasDisparo,
     aleatorio: resultado.aleatorio,
     robots: [...(estado.robots ?? []), ...(robotNuevo ? [robotNuevo] : [])],
+    golpes: [...(estado.golpesPendientes ?? []), ...(golpeNuevo ? [golpeNuevo] : [])],
     saldos: saldosTrasDisparo,
     eventos,
     detonaciones,
@@ -532,6 +542,7 @@ function impactoDeEquipo(estado: EstadoPartida, accion: Exclude<AccionDeTurno, "
     planetas: estado.planetas,
     aleatorio: estado.aleatorio,
     robots: estado.robots ?? [],
+    golpes: estado.golpesPendientes ?? [],
     saldos,
     eventos,
     detonaciones: [],
@@ -550,6 +561,7 @@ function cerrarEquipo(fase: FaseImpacto): ResultadoAvanzar {
     planetas: fase.planetas,
     aleatorio: fase.aleatorio,
     robots: fase.robots,
+    golpes: fase.golpes,
     saldos: fase.saldos,
     eventos: [...fase.eventos],
     detonaciones: fase.detonaciones,
@@ -684,6 +696,7 @@ function cerrarDisparo(fase: FaseImpacto, opciones: OpcionesCierre): ResultadoAv
     planetas: fase.planetas,
     aleatorio: fase.aleatorio,
     robots: fase.robots,
+    golpes: fase.golpes,
     saldos: fase.saldos,
     eventos,
     detonaciones: fase.detonaciones,
@@ -700,6 +713,7 @@ interface ContextoCierre {
   readonly planetas: EstadoPartida["planetas"];
   readonly aleatorio: EstadoPartida["aleatorio"];
   readonly robots: readonly EstadoRobot[];
+  readonly golpes: readonly EstadoGolpe[];
   readonly saldos: EstadoPartida["saldos"];
   readonly eventos: EventoSimulacion[];
   readonly detonaciones: Detonacion[];
@@ -710,7 +724,7 @@ interface ContextoCierre {
 // Cierre común a todo turno (disparo, escudo o propulsores): fase de robots del
 // siguiente jugador, fin de partida, relevo y cuenta atrás de su escudo.
 function cerrarTurno(contexto: ContextoCierre): ReturnType<typeof avanzar> {
-  const { estado, tirador, naves, mascara, planetas, aleatorio: aleatorioInicial, robots, saldos, eventos, detonaciones, categoriaBroma, armaGratis } = contexto;
+  const { estado, tirador, naves, mascara, planetas, aleatorio: aleatorioInicial, robots, golpes, saldos, eventos, detonaciones, categoriaBroma, armaGratis } = contexto;
   // minirobot: al empezar el turno de su dueño, sin gastarle el turno. Se
   // resuelve aquí, al cerrar el turno anterior, porque el estado que ve el
   // jugador al empezar ya es el de después de que sus robots se muevan.
@@ -721,10 +735,29 @@ function cerrarTurno(contexto: ContextoCierre): ReturnType<typeof avanzar> {
   let robotsFinal = robots;
   const detonacionesFinal = [...detonaciones];
   const turnoSiguiente = siguienteTurno({ ...estado, naves }, tirador);
-  if (robots.length > 0) {
-    const fase = faseDeRobots({ robots, turno: turnoSiguiente, naves, mascara, mundo: estado.mundo, planetas });
-    robotsFinal = [...fase.robots];
-    eventos.push(...fase.eventos);
+  let golpesFinal = golpes;
+  if (robots.length > 0 || golpes.length > 0) {
+    const faseRobots = faseDeRobots({ robots, turno: turnoSiguiente, naves, mascara, mundo: estado.mundo, planetas });
+    // Asientos que se resuelven en este cierre: los eliminados que se saltan
+    // entre el tirador y el siguiente, y el siguiente.
+    const asientos: IdNave[] = [];
+    const orden = estado.ordenTurno;
+    for (let paso = 1; paso <= orden.length; paso += 1) {
+      const candidato = orden[(orden.indexOf(tirador) + paso) % orden.length];
+      asientos.push(candidato);
+      if (candidato === turnoSiguiente) break;
+    }
+    const faseGolpes = faseDeGolpes({ golpes, asientos, naves, mascara: faseRobots.mascara, mundo: estado.mundo });
+    const danios = new Map(faseRobots.danios);
+    faseGolpes.danios.forEach((danio, id) => danios.set(id, (danios.get(id) ?? 0) + danio));
+    const fase = {
+      mascara: faseGolpes.mascara,
+      danios,
+      detonaciones: [...faseRobots.detonaciones, ...faseGolpes.detonaciones],
+    };
+    robotsFinal = [...faseRobots.robots];
+    golpesFinal = faseGolpes.golpes;
+    eventos.push(...faseRobots.eventos, ...faseGolpes.eventos);
     detonacionesFinal.push(...fase.detonaciones);
     if (fase.detonaciones.length > 0) {
       mascaraFinal = fase.mascara;
@@ -747,7 +780,7 @@ function cerrarTurno(contexto: ContextoCierre): ReturnType<typeof avanzar> {
         planetas: planetasFinal,
         radioEfectoU: fase.detonaciones[0].radioEfectoU,
         fuentes: fase.detonaciones,
-        danioMaximo: Math.max(...fase.danios.values()),
+        danioMaximo: Math.max(0, ...fase.danios.values()),
         objetivoId: -1,
         // Solo detonan los robots de quien empieza turno: son su origen.
         excluirId: turnoSiguiente,
@@ -854,6 +887,7 @@ function cerrarTurno(contexto: ContextoCierre): ReturnType<typeof avanzar> {
       ...(rondaFinal !== undefined ? { ronda: rondaFinal } : {}),
       ...(faseMuerteSubita === true ? { muerteSubita: true } : {}),
       ...conRobots(robotsFinal),
+      ...conGolpes(golpesFinal),
     },
     { tirador, armaGratis },
   );
@@ -864,11 +898,16 @@ function cerrarTurno(contexto: ContextoCierre): ReturnType<typeof avanzar> {
 function sinRobots(estado: EstadoPartida): EstadoPartida {
   const copia: { -readonly [K in keyof EstadoPartida]: EstadoPartida[K] } = { ...estado };
   delete copia.robots;
+  delete copia.golpesPendientes;
   return copia;
 }
 
 // `robots` solo existe en el estado mientras haya alguno: así una partida sin
 // robots serializa idéntica a como lo hacía antes de este arma.
+function conGolpes(golpes: readonly EstadoGolpe[]): { golpesPendientes?: readonly EstadoGolpe[] } {
+  return golpes.length > 0 ? { golpesPendientes: golpes } : {};
+}
+
 function conRobots(robots: readonly EstadoRobot[]): { robots?: readonly EstadoRobot[] } {
   return robots.length > 0 ? { robots } : {};
 }
